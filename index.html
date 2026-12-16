@@ -440,6 +440,39 @@ button.code{cursor:pointer;font-family:var(--f-mono)}
 .bar-t{height:10px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
 .bar-t i{display:block;height:100%;background:var(--accent)}
 .bar b{font-variant-numeric:tabular-nums}
+.rep-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+.rep-meta{font-size:14px;color:var(--muted)}
+.rep-ctl{display:grid;gap:10px;padding:14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-2)}
+.rep-ctl .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.rep-grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.rtable{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.rtable caption{text-align:start;font-weight:700;font-size:15px;padding-bottom:6px}
+.rtable th,.rtable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+.rtable th{font-size:12px;font-weight:600;color:var(--muted)}
+.rtable td.n,.rtable th.n{text-align:end;white-space:nowrap}
+.rtable .bar-t{display:block;min-width:48px}
+.rtable td:has(.bar-t){width:30%}
+.rtwrap{overflow-x:auto;min-width:0}
+.rtable tr.zero td{color:var(--muted)}
+.print-only{display:none}
+@media print{
+  @page{size:A4;margin:14mm}
+  html.print-report,html.print-report body{background:#fff!important;color:#000!important}
+  html.print-report #app>*:not(main),html.print-report main>section:not(#v-admin),html.print-report #v-admin>*:not(#ad-report),html.print-report .no-print{display:none!important}
+  html.print-report main.wrap{max-width:none;padding:0}
+  html.print-report #ad-report{margin:0;gap:14px}
+  html.print-report .print-only{display:block}
+  html.print-report .rep-grid{grid-template-columns:1fr;gap:14px}
+  html.print-report .kpis{grid-template-columns:repeat(3,1fr)}
+  html.print-report .kpi{padding:8px 10px}
+  html.print-report .kpi b{font-size:16px}
+  html.print-report .rtable{font-size:12px}
+  html.print-report .rtable th,html.print-report .rtable td{padding:3px 6px}
+  html.print-report .rtwrap{overflow:visible}
+  html.print-report .kpi,html.print-report .rtable{break-inside:avoid}
+  html.print-report .bar-t,html.print-report .bar-t i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 .extras{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .extras li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px}
 .savebar{position:fixed;inset-inline:12px;bottom:calc(var(--tabbar-h) + 10px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border-radius:var(--r-md);border:1px solid var(--accent);background:var(--surface);box-shadow:var(--shadow);font-size:14px;font-weight:600}
@@ -646,6 +679,7 @@ let state=null,dirty=0,canAdmin=false,pendingStash=null,current='home',formCode=
 let gh=null,baseSha=null,remoteStatus='loading',lastLoad=0;
 const catFilter={dept:'all',risk:'all',q:''};
 const qFilter={group:'open',dept:'all',q:''};
+const repFilter={range:'all',from:'',to:''};
 const openRows=new Set();
 function normReq(r){return{
   code:str(r.code,20).toUpperCase(),dept:DEPT[r.dept]?r.dept:'other',site:str(r.site,60),type:TYPE_L[r.type]?r.type:'new',
@@ -1187,12 +1221,26 @@ function renderAdmin(){
   <div class="actions"><button class="btn primary" type="button" data-act="add">הוספה לתור</button><span class="hint" id="ad-msg" aria-live="polite"></span></div>
 </section>
 <section class="block"><h3 id="ad-count"></h3><div id="ad-list" class="adlist"></div></section>
-<section class="block"><h3>מדדים</h3><div id="ad-kpi"></div><div class="actions"><button class="btn ghost" type="button" data-act="csv" id="csv-btn">ייצוא לאקסל (CSV)</button></div></section>
+<section class="block"><h3>מדדים</h3><div id="ad-kpi"></div><div class="actions"><button class="btn ghost" type="button" data-act="csv" id="csv-btn">ייצוא כל הבקשות לאקסל (CSV)</button></div></section>
+<section class="block" id="ad-report" aria-labelledby="rep-title">
+  <p class="print-only"><b>${esc(TITLE)}</b> · מכבי שירותי בריאות</p>
+  <div class="rep-head"><h3 id="rep-title">דוח שימוש</h3><p class="rep-meta" id="rep-meta"></p></div>
+  <div class="rep-ctl no-print">
+    <div class="chips" role="group" aria-label="תקופת הדוח">${REP_RANGES.map(x=>'<button class="chip" type="button" data-act="rep-range" data-r="'+x.id+'" aria-pressed="false">'+x.name+'</button>').join('')}</div>
+    <div class="row2">
+      <label class="field"><span>מתאריך</span><input id="rep-from" type="date" dir="ltr"></label>
+      <label class="field"><span>עד תאריך</span><input id="rep-to" type="date" dir="ltr"></label>
+    </div>
+  </div>
+  <div id="rep-body"></div>
+  <p class="hint">הדוח כולל נתונים מצטברים בלבד: בלי שמות מבקשים, בלי תיאורי בעיה ובלי פרטי מטופלים. התקופה נקבעת לפי תאריך הבקשה. זמן עד מסירה נמדד בימים, מתאריך הבקשה ועד המסירה, ורק לבקשות שנמסרו.</p>
+  <div class="actions no-print"><button class="btn primary" type="button" data-act="rep-print">הדפסה או שמירה כ-PDF</button><button class="btn ghost" type="button" data-act="rep-csv">ייצוא הדוח לאקסל (CSV)</button></div>
+</section>
 <section class="block"><h3>הגדרות העמוד</h3><form id="ad-set" class="form compact" novalidate></form><h4>פריטים שנוספו לקטלוג</h4><div id="ad-extras"></div></section>
 <section class="block"><h3>חיבור ל-GitHub</h3><p class="sub" id="gh-info"></p><div class="actions"><button class="btn ghost" type="button" data-act="gh-disconnect">ניתוק הדפדפן הזה</button></div></section>`;
   }
   $('#ad-pending').innerHTML=pendingStash?'<div class="warnbox"><b>נמצאו שינויים שלא פורסמו</b> מ-'+esc(fmtDateTime(pendingStash.updatedAt))+'. אפשר לשחזר אותם (הם יחליפו את מצב התור הנוכחי) או למחוק.<div class="actions"><button class="btn ghost sm" type="button" data-act="restore">שחזור השינויים</button><button class="btn ghost sm" type="button" data-act="drop-pending">מחיקה</button></div></div>':'';
-  drawSettings();drawAdminList();drawKPI();drawExtras();
+  drawSettings();drawAdminList();drawKPI();drawExtras();syncRepCtl();
   $('#gh-info').textContent=gh?'מחובר למאגר '+gh.owner+'/'+gh.repo+'. המפתח שמור רק בדפדפן הזה.':'';
 }
 function drawSettings(){
@@ -1267,12 +1315,99 @@ function kpiHTML(){
   const tiles=[['בקשות',fmtNum(R.length)],['פתוחות',fmtNum(R.filter(r=>OPEN.concat('hold').includes(r.status)).length)],['נמסרו',fmtNum(del.length)],
     ['זמן טיפול חציוני',med==null?'—':fmtNum(med,1)+' ימים'],['שעות הדפסה',fmtNum(hours,1)],['חומר',fmtNum(grams/1000,2)+' ק״ג'],
     ['עלות חומר',fmtNum(grams/1000*P)+' ₪'],['חיסכון מוערך',withAlt.length?fmtNum(saving)+' ₪':'—'],['שביעות רצון',avg==null?'—':fmtNum(avg,1)+' מתוך 5']];
-  const counts=DEPTS.map(d=>({n:d.name,c:R.filter(r=>r.dept===d.id).length})).filter(x=>x.c).sort((a,b)=>b.c-a.c),max=Math.max(1,...counts.map(x=>x.c));
-  return '<div class="kpis">'+tiles.map(t=>'<div class="kpi"><span>'+t[0]+'</span><b>'+esc(t[1])+'</b></div>').join('')+'</div><h4>בקשות לפי מדור</h4><div class="bars">'+
-    counts.map(x=>'<div class="bar"><span>'+esc(x.n)+'</span><span class="bar-t"><i style="width:'+(x.c/max*100).toFixed(1)+'%"></i></span><b>'+x.c+'</b></div>').join('')+
-    '</div><p class="hint">זמן הטיפול נמדד מתאריך הבקשה ועד המסירה. החיסכון מחושב רק לבקשות שהוזן להן מחיר חלופה בקנייה: המחיר פחות עלות החומר.</p>';
+  return '<div class="kpis">'+tiles.map(t=>'<div class="kpi"><span>'+t[0]+'</span><b>'+esc(t[1])+'</b></div>').join('')+'</div>'+
+    '<p class="hint">זמן הטיפול נמדד מתאריך הבקשה ועד המסירה. החיסכון מחושב רק לבקשות שהוזן להן מחיר חלופה בקנייה: המחיר פחות עלות החומר. פירוט לפי מדור, חודש, מצב וסיווג נמצא בדוח השימוש למטה.</p>';
 }
-function drawKPI(){const b=$('#ad-kpi');if(b)b.innerHTML=kpiHTML();}
+function drawKPI(){const b=$('#ad-kpi');if(b)b.innerHTML=kpiHTML();drawReport();}
+
+/* ---------- usage report: aggregates only, never names, problem text or patient details ---------- */
+const REP_RANGES=[{id:'all',name:'כל התקופה'},{id:'month',name:'החודש'},{id:'q',name:'3 חודשים אחרונים'},{id:'year',name:'השנה'}];
+function repRangeDates(id){
+  const d=new Date(),y=d.getFullYear(),m=d.getMonth();
+  if(id==='month')return{from:isoOf(new Date(y,m,1)),to:''};
+  if(id==='q')return{from:isoOf(new Date(y,m-2,1)),to:''};
+  if(id==='year')return{from:y+'-01-01',to:''};
+  return{from:'',to:''};
+}
+const mean=a=>a.length?sum(a)/a.length:null;
+function median(a){if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),h=s.length>>1;return s.length%2?s[h]:(s[h-1]+s[h])/2;}
+function leadDays(r){if(r.status!=='delivered'||!r.deliveredAt)return null;const n=daysBetween(r.createdAt,r.deliveredAt);return n>=0?n:null;}
+const leadsOf=L=>L.map(leadDays).filter(n=>n!=null);
+function monthLabel(ym){const d=new Date(ym+'-01T00:00:00');return isNaN(d.getTime())?ym:d.toLocaleDateString('he-IL',{month:'long',year:'numeric'});}
+function reportData(f){
+  const R=state.requests.filter(r=>(!f.from||r.createdAt>=f.from)&&(!f.to||r.createdAt<=f.to));
+  const row=(k,L)=>{const ld=leadsOf(L);return{k,n:L.length,del:L.filter(r=>r.status==='delivered').length,avg:mean(ld)};};
+  const months=[...new Set(R.map(r=>r.createdAt.slice(0,7)))].sort();
+  const leads=leadsOf(R);
+  return{
+    total:R.length,delivered:R.filter(r=>r.status==='delivered').length,
+    open:R.filter(r=>OPEN.concat('hold','ready').includes(r.status)).length,rejected:R.filter(r=>r.status==='rejected').length,
+    leadN:leads.length,leadAvg:mean(leads),leadMed:median(leads),
+    byDept:DEPTS.map(d=>row(d.name,R.filter(r=>r.dept===d.id))).filter(x=>x.n).sort((a,b)=>b.n-a.n),
+    byMonth:months.map(m=>row(monthLabel(m),R.filter(r=>r.createdAt.slice(0,7)===m))),
+    byStatus:STATUSES.map(s=>({k:s.name,n:R.filter(r=>r.status===s.id).length})),
+    byRisk:['g','y','r',''].map(k=>({k:k?RISK[k].label:'לא סווג',n:R.filter(r=>(r.risk||'')===k).length}))
+  };
+}
+const fmtDays=v=>v==null?'—':fmtNum(v,1);
+function repTable(caption,cols,rows){
+  const max=Math.max(1,...rows.map(r=>r.n));
+  const head='<tr><th scope="col">'+esc(cols[0])+'</th><th scope="col" class="n">בקשות</th><th scope="col" aria-hidden="true"></th>'+cols.slice(1).map(c=>'<th scope="col" class="n">'+esc(c.h)+'</th>').join('')+'</tr>';
+  const body=rows.map(r=>'<tr'+(r.n?'':' class="zero"')+'><th scope="row">'+esc(r.k)+'</th><td class="n">'+fmtNum(r.n)+'</td><td><span class="bar-t"><i style="width:'+(r.n/max*100).toFixed(1)+'%"></i></span></td>'+
+    cols.slice(1).map(c=>'<td class="n">'+c.v(r)+'</td>').join('')+'</tr>').join('');
+  return '<div class="rtwrap"><table class="rtable"><caption>'+esc(caption)+'</caption><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>';
+}
+function repPeriodText(f){return f.from||f.to?(f.from?fmtDate(f.from):'תחילת הרישום')+' – '+(f.to?fmtDate(f.to):fmtDate(todayISO())):'כל התקופה';}
+function drawReport(){
+  const body=$('#rep-body');if(!body)return;
+  const f=repFilter,D=reportData(f);
+  $('#rep-meta').textContent='תקופה: '+repPeriodText(f)+' · הופק '+fmtDateTime(new Date().toISOString());
+  if(!D.total){body.innerHTML='<p class="muted">'+(state.requests.length?'אין בקשות בתקופה שנבחרה.':'הדוח יופיע אחרי שייקלטו בקשות.')+'</p>';return;}
+  const pct=n=>D.total?fmtNum(n/D.total*100)+'%':'—';
+  const tiles=[['בקשות בתקופה',fmtNum(D.total)],['נמסרו',fmtNum(D.delivered)],['פתוחות',fmtNum(D.open)],['לא מתאים להדפסה',fmtNum(D.rejected)],
+    ['זמן ממוצע עד מסירה',D.leadAvg==null?'—':fmtNum(D.leadAvg,1)+' ימים'],['זמן חציוני עד מסירה',D.leadMed==null?'—':fmtNum(D.leadMed,1)+' ימים']];
+  const delCols=[{h:'נמסרו',v:r=>fmtNum(r.del)},{h:'ממוצע ימים עד מסירה',v:r=>fmtDays(r.avg)}];
+  const pctCol=[{h:'אחוז',v:r=>pct(r.n)}];
+  body.innerHTML='<div class="kpis">'+tiles.map(t=>'<div class="kpi"><span>'+t[0]+'</span><b>'+esc(t[1])+'</b></div>').join('')+'</div>'+
+    '<p class="hint">זמן עד מסירה חושב מ-'+fmtNum(D.leadN)+' בקשות שנמסרו.</p>'+
+    '<div class="rep-grid">'+
+      repTable('לפי מדור',['מדור'].concat(delCols),D.byDept)+
+      repTable('לפי חודש הבקשה',['חודש'].concat(delCols),D.byMonth)+
+      repTable('לפי מצב',['מצב'].concat(pctCol),D.byStatus)+
+      repTable('לפי סיווג סיכון',['סיווג'].concat(pctCol),D.byRisk)+
+    '</div>';
+}
+function syncRepCtl(){
+  const a=$('#rep-from'),b=$('#rep-to');if(!a)return;
+  a.value=repFilter.from;b.value=repFilter.to;
+  $$('[data-act="rep-range"]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.r===repFilter.range)));
+  drawReport();
+}
+function setRepRange(id){const r=repRangeDates(id);Object.assign(repFilter,{range:id},r);syncRepCtl();}
+function setRepDate(el){
+  const v=isoOrEmpty(el.value);repFilter[el.id==='rep-from'?'from':'to']=v;repFilter.range='custom';
+  if(repFilter.from&&repFilter.to&&repFilter.from>repFilter.to){toast('תאריך ההתחלה אחרי תאריך הסיום.');}
+  syncRepCtl();
+}
+function printReport(){
+  const root=document.documentElement;
+  drawReport();
+  const done=()=>root.classList.remove('print-report');
+  root.classList.add('print-report');
+  window.addEventListener('afterprint',done,{once:true});
+  try{window.print();}catch(e){done();toast('ההדפסה לא זמינה בדפדפן הזה.');}
+}
+function exportReportCSV(){
+  const f=repFilter,D=reportData(f);
+  const tbl=(title,first,rows,extra)=>[[],[title],[first,'בקשות'].concat(extra.map(c=>c.h))].concat(rows.map(r=>[r.k,r.n].concat(extra.map(c=>c.v(r)))));
+  const days=v=>v==null?'':v.toFixed(1);
+  const delCols=[{h:'נמסרו',v:r=>r.del},{h:'ממוצע ימים עד מסירה',v:r=>days(r.avg)}];
+  const rows=[['דוח שימוש – '+TITLE],['תקופה',repPeriodText(f)],['הופק',fmtDateTime(new Date().toISOString())],
+    [],['סיכום'],['בקשות בתקופה',D.total],['נמסרו',D.delivered],['פתוחות',D.open],['לא מתאים להדפסה',D.rejected],
+    ['זמן ממוצע עד מסירה (ימים)',days(D.leadAvg)],['זמן חציוני עד מסירה (ימים)',days(D.leadMed)],['בקשות שנמסרו בחישוב הזמן',D.leadN]]
+    .concat(tbl('לפי מדור','מדור',D.byDept,delCols),tbl('לפי חודש הבקשה','חודש',D.byMonth,delCols),tbl('לפי מצב','מצב',D.byStatus,[]),tbl('לפי סיווג סיכון','סיווג',D.byRisk,[]));
+  downloadCSV('usage-report-'+todayISO()+'.csv',rows);
+}
 function drawExtras(){
   const b=$('#ad-extras');if(!b)return;const X=state.catalogExtra;
   b.innerHTML=X.length?'<ul class="extras">'+X.map(x=>'<li><span>'+esc(x.t)+'</span><span class="muted">'+esc(deptName(x.d))+'</span><button class="linkbtn" type="button" data-act="rm-extra" data-id="'+esc(x.id)+'">הסרה</button></li>').join('')+'</ul>':'<p class="muted">אין עדיין. אפשר להוסיף פריט לקטלוג מכל בקשה ברשימה.</p>';
@@ -1379,18 +1514,21 @@ async function publishNow(){
   }catch(e){toast('אין חיבור ל-GitHub. השינויים נשארו בטלפון; נסו שוב.');}
   finally{const b=$('#savebar [data-act="publish"]');if(b){b.disabled=false;b.textContent='שמירה ופרסום';}}
 }
+function csvCell(v){v=v==null?'':String(v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function downloadCSV(name,rows){
+  const csv='\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+  try{
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);
+  }catch(e){toast('ההורדה לא הצליחה בדפדפן הזה.');}
+}
 function exportCSV(){
   const P=state.settings.pricePerKg;
   const head=['קוד','מדור','אתר','סוג','פריט','כמות','סיווג','מצב','נקלטה','צפי','מוכן','נמסר','ימי טיפול','שעות הדפסה','גרם','עלות חומר (₪)','מחיר חלופה (₪)','שביעות רצון','נוגע ב','מידות','הערה'];
   const rows=sortReqs(state.requests).map(r=>[r.code,deptName(r.dept),r.site,TYPE_L[r.type],r.title,r.qty,r.risk?RISK[r.risk].label:'',STATUS[r.status].name,fmtDate(r.createdAt),fmtDate(r.eta),fmtDate(r.readyAt),fmtDate(r.deliveredAt),
     r.deliveredAt?daysBetween(r.createdAt,r.deliveredAt):'',r.hours==null?'':r.hours,r.grams==null?'':r.grams,r.grams==null?'':(r.grams/1000*P).toFixed(2),r.alt==null?'':r.alt,r.rating==null?'':r.rating,r.touches,r.dims,r.note]);
-  const cell=v=>{v=v==null?'':String(v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const csv='\uFEFF'+[head].concat(rows).map(r=>r.map(cell).join(',')).join('\r\n');
-  try{
-    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    const a=document.createElement('a');a.href=url;a.download='print-queue-'+todayISO()+'.csv';document.body.appendChild(a);a.click();
-    setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);
-  }catch(e){toast('ההורדה לא הצליחה בדפדפן הזה.');}
+  downloadCSV('print-queue-'+todayISO()+'.csv',[head].concat(rows));
 }
 
 /* ---------- events ---------- */
@@ -1430,6 +1568,9 @@ function onClick(e){
     case 'del-yes':state.requests=state.requests.filter(r=>r.code!==code);openRows.delete(code);touchState();drawAdminList();drawKPI();break;
     case 'del-no':drawAdminList();break;
     case 'csv':exportCSV();break;
+    case 'rep-range':setRepRange(t.dataset.r);break;
+    case 'rep-print':printReport();break;
+    case 'rep-csv':exportReportCSV();break;
     case 'publish':publishNow(false);break;
     case 'discard':$('#savebar-act').innerHTML='<span>לבטל את כל השינויים?</span><button class="btn ghost sm danger" type="button" data-act="discard-yes">כן, לבטל</button><button class="btn ghost sm" type="button" data-act="discard-no">לא</button>';break;
     case 'discard-no':savebarButtons();break;
@@ -1442,6 +1583,7 @@ function onClick(e){
 function onChange(e){
   const el=e.target;
   if(el.id==='q-dept'){qFilter.dept=el.value;drawQueue();return;}
+  if(el.id==='rep-from'||el.id==='rep-to'){setRepDate(el);return;}
   if(el.closest('#req')){updateReqUI();saveDraftSoon();return;}
   const row=el.closest('.adrow');if(row&&el.dataset.f){editReq(row.dataset.code,el.dataset.f,el.value);return;}
   if(el.dataset.s){editSetting(el.dataset.s,el);}
